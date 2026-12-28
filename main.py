@@ -1184,7 +1184,8 @@ def run_agent(task: str) -> dict:
 
                     # Registra apenas as chamadas efetivamente
                     # processadas ou rejeitadas pelo limite.
-                    operations.append(operation)
+                    if len(operations) < MAX_AGENT_OPERATIONS:
+                        operations.append(operation)
 
                     update_progress(
                         "Executando operações no workspace",
@@ -1480,6 +1481,7 @@ def api_rename_file(data: RenameRequest):
     )
 
 
+
 @app.post("/api/agent/run")
 def api_run_agent(
     data: AgentTaskRequest,
@@ -1504,8 +1506,18 @@ def api_run_agent(
     try:
         return run_agent(data.task)
 
+    except Exception as error:
+        set_agent_state(
+            running=False,
+            status="error",
+            stage="Erro durante a execução",
+            error=str(error),
+        )
+        raise
+
     finally:
         AGENT_LOCK.release()
+
 
 
 # ============================================================
