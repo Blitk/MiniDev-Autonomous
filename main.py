@@ -966,47 +966,173 @@ def append_model_response(contents: list, response) -> None:
         contents.append(content)
 
 
+
 def run_agent(task: str) -> dict:
-    if gemini_client is None:
-        raise HTTPException(
-            status_code=500,
-            detail="GEMINI_API_KEY não configurada.",
-        )
+    workspace = get_workspace()
 
-    get_workspace()
+    operations = []
+    total_turns = 0
+    last_review = None
+    final_message = ""
+    execution_error = None
+    status = "completed"
 
-    initial_prompt = f"""
-{AGENT_INSTRUCTIONS}
-
-TAREFA DO USUÁRIO:
-
-{task}
-"""
+    set_agent_state(
+        running=True,
+        status="running",
+        stage="Preparando tarefa",
+        task=task,
+        turns=0,
+        operations_count=0,
+        operations=[],
+        current_operation=None,
+        review=None,
+        message="",
+        error=None,
+    )
 
     contents = [
         types.Content(
             role="user",
             parts=[
-                types.Part.from_text(text=initial_prompt),
+                types.Part.from_text(
+                    text=(
+                        f"{AGENT_INSTRUCTIONS}\n\n"
+                        f"WORKSPACE: {workspace}\n\n"
+                        f"TAREFA DO USUÁRIO:\n{task}"
+                    )
+                )
             ],
         )
     ]
 
-    operations = []
-    review_history = []
+    def finish(current_status: str) -> dict:
+        set_agent_state(
+            running=False,
+            status=current_status,
+            stage=current_status,
+            turns=total_turns,
+            operations_count=len(operations),
+            operations=operations.copy(),
+            current_operation=None,
+            review=(
+                last_review.model_dump()
+                if last_review
+                else None
+            ),
+            message=final_message,
+            error=execution_error,
+        )
 
-    total_turns = 0
-    review_attempts = 0
+        return {
+            "success": (
+                current_status == "completed"
+                and last_review is not None
+                and last_review.approved
+            ),
+            "status": current_status,
+            "message": final_message,
+            "turns": total_turns,
+            "operations": operations,
+            "review": (
+                last_review.model_dump()
+                if last_review
+                else None
+            ),
+            "error": execution_error,
+        }
 
-    final_message = ""
-    last_review = None
-    limit_reached = False
-    execution_error = None
+    def extract_function_calls(response):
+        calls = getattr(response, "function_calls", None)
 
-    while total_turns < MAX_AGENT_TURNS:
-        total_turns += 1
+        if not calls:
+            return []
 
-        try:
+        return list(calls)
+
+    def extract_model_text(response) -> str:
+        text_response = getattr(response, "text", None)
+
+        if isinstance(text_response, str) and text_response.strip():
+            return text_response.strip()
+
+        return ""
+
+    def review_workspace() -> ReviewResult:
+        snapshot = collect_workspace_snapshot()
+
+        review_prompt = f"""
+Você é um revisor de código.
+
+Analise as alterações realizadas no workspace para verificar
+se atendem à tarefa original.
+
+TAREFA:
+{task}
+
+ALTERAÇÕES REALIZADAS:
+{operations}
+
+CONTEÚDO ATUAL DO WORKSPACE:
+{snapshot}
+
+Verifique:
+- Se a tarefa foi atendida.
+- Se existem erros evidentes.
+- Se arquivos estão incompletos.
+- Se há inconsistências entre arquivos.
+- Se as alterações introduziram problemas.
+
+Não invente problemas.
+Não solicite execução de comandos.
+Não considere algo incorreto apenas por preferência de estilo.
+
+Se estiver satisfatório, approved deve ser true.
+
+Se encontrar problemas relevantes, approved deve ser false
+e corrections deve conter instruções objetivas.
+"""
+
+        response = gemini_client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=review_prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=ReviewResult,
+                temperature=0.2,
+            ),
+        )
+
+        parsed = getattr(response, "parsed", None)
+
+        if parsed is not None:
+            if isinstance(parsed, ReviewResult):
+                return parsed
+
+            return ReviewResult.model_validate(parsed)
+
+        response_text = extract_model_text(response)
+
+        if not response_text:
+            raise RuntimeError(
+                "O Gemini não retornou uma resposta válida na revisão."
+            )
+
+        return ReviewResult.model_validate_json(response_text)
+
+    try:
+        while total_turns < MAX_AGENT_TURNS:
+            total_turns += 1
+
+            set_agent_state(
+                stage="Analisando workspace e planejando",
+                turns=total_turns,
+            )
+
+            set_agent_state(
+                stage="Consultando Gemini",
+            )
+
             response = gemini_client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=contents,
@@ -1014,125 +1140,137 @@ TAREFA DO USUÁRIO:
                     tools=AGENT_TOOLS,
                     automatic_function_calling=(
                         types.AutomaticFunctionCallingConfig(
-                            disable=True,
+                            disable=True
                         )
                     ),
+                    temperature=0.2,
                 ),
             )
 
-        except Exception as error:
-            execution_error = str(error)
-            break
+            candidates = getattr(response, "candidates", None)
 
-        function_calls = get_function_calls(response)
-
-        append_model_response(contents, response)
-
-        if not function_calls:
-            final_message = response.text or ""
-
-            try:
-                last_review = review_workspace(
-                    task=task,
-                    agent_message=final_message,
-                    operations=operations,
+            if not candidates:
+                raise RuntimeError(
+                    "O Gemini não retornou candidatos para a resposta."
                 )
 
-                review_attempts += 1
+            model_content = candidates[0].content
 
-                review_history.append(
-                    last_review.model_dump()
+            if model_content is None:
+                raise RuntimeError(
+                    "O Gemini retornou uma resposta sem conteúdo."
                 )
 
-            except Exception as error:
-                execution_error = (
-                    f"Falha durante a revisão: {error}"
-                )
+            contents.append(model_content)
+
+            function_calls = extract_function_calls(response)
+
+            if not function_calls:
+                final_message = extract_model_text(response)
+
+                if not final_message:
+                    raise RuntimeError(
+                        "O Gemini retornou uma resposta vazia."
+                    )
+
                 break
 
-            if last_review.approved:
-                break
-
-            if review_attempts >= MAX_REVIEW_CYCLES:
-                break
-
-            corrections = "\n".join(
-                f"- {item}"
-                for item in last_review.corrections
+            set_agent_state(
+                stage="Executando operações no workspace",
             )
 
-            issues = "\n".join(
-                f"- {item}"
-                for item in last_review.issues
-            )
+            function_response_parts = []
 
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=[
-                        types.Part.from_text(
-                            text=f"""
-A revisão independente não aprovou a tarefa.
+            for call in function_calls:
+                if len(operations) >= MAX_AGENT_OPERATIONS:
+                    status = "limit_reached"
+                    final_message = (
+                        "Limite de operações atingido. "
+                        "A tarefa foi interrompida."
+                    )
+                    break
 
-RESUMO:
-{last_review.summary}
+                tool_name = getattr(call, "name", None)
+                tool_args = getattr(call, "args", None)
+                call_id = getattr(call, "id", None)
 
-PROBLEMAS:
-{issues}
+                if not isinstance(tool_name, str):
+                    tool_result = {
+                        "success": False,
+                        "error": "Nome de ferramenta inválido.",
+                    }
 
-CORREÇÕES SOLICITADAS:
-{corrections}
+                elif tool_name not in AGENT_TOOL_MAP:
+                    tool_result = {
+                        "success": False,
+                        "error": (
+                            f"Ferramenta não permitida: {tool_name}"
+                        ),
+                    }
 
-Analise os problemas e corrija o workspace utilizando
-as ferramentas disponíveis.
+                elif not isinstance(tool_args, dict):
+                    tool_result = {
+                        "success": False,
+                        "error": "Argumentos da ferramenta inválidos.",
+                    }
 
-Depois, apresente o resultado atualizado.
-"""
+                else:
+                    try:
+                        tool_result = execute_agent_tool(
+                            tool_name,
+                            tool_args,
                         )
-                    ],
+
+                        if not isinstance(tool_result, dict):
+                            tool_result = {
+                                "success": False,
+                                "error": (
+                                    "A ferramenta retornou "
+                                    "um resultado inválido."
+                                ),
+                            }
+
+                    except Exception as error:
+                        tool_result = {
+                            "success": False,
+                            "error": str(error),
+                        }
+
+                operation_path = (
+                    tool_args.get("path", "")
+                    if isinstance(tool_args, dict)
+                    else ""
                 )
-            )
 
-            continue
+                operation = {
+                    "action": tool_name or "unknown",
+                    "path": operation_path,
+                    "success": tool_result.get("success", False),
+                    "error": tool_result.get("error"),
+                }
 
-        function_response_parts = []
+                operations.append(operation)
 
-        for call in function_calls:
-            if len(operations) >= MAX_AGENT_OPERATIONS:
-                limit_reached = True
-                break
-
-            tool_name = call.name
-            tool_arguments = dict(call.args or {})
-
-            result = execute_agent_tool(
-                tool_name,
-                tool_arguments,
-            )
-
-            operation_path = (
-                tool_arguments.get("path")
-                or tool_arguments.get("source")
-                or "."
-            )
-
-            operations.append({
-                "action": tool_name,
-                "path": operation_path,
-                "success": result["success"],
-                "error": result.get("error"),
-            })
-
-            function_response_parts.append(
-                types.Part.from_function_response(
-                    name=tool_name,
-                    response={
-                        "result": result,
+                set_agent_state(
+                    operations=operations.copy(),
+                    operations_count=len(operations),
+                    current_operation={
+                        "action": operation["action"],
+                        "path": operation_path,
                     },
                 )
-            )
 
-        if function_response_parts:
+                function_response_parts.append(
+                    types.Part.from_function_response(
+                        name=tool_name or "unknown",
+                        response=tool_result,
+                        id=call_id,
+                    )
+                )
+
+            if status == "limit_reached":
+                break
+
             contents.append(
                 types.Content(
                     role="user",
@@ -1140,61 +1278,242 @@ Depois, apresente o resultado atualizado.
                 )
             )
 
-        if limit_reached:
-            break
-
-    # Se o agente atingiu o limite após modificar arquivos,
-    # ainda tentamos fazer uma revisão final.
-    if last_review is None and operations:
-        try:
-            last_review = review_workspace(
-                task=task,
-                agent_message=final_message,
-                operations=operations,
+        else:
+            status = "limit_reached"
+            final_message = (
+                "O agente atingiu o limite de turnos. "
+                "A execução foi interrompida."
             )
 
-            review_history.append(
-                last_review.model_dump()
-            )
+        # Revisão final das alterações
+        if operations and status != "error":
+            for review_cycle in range(MAX_REVIEW_CYCLES + 1):
+                set_agent_state(
+                    stage="Revisando alterações",
+                )
 
-        except Exception as error:
-            execution_error = (
-                execution_error
-                or f"Falha na revisão final: {error}"
-            )
+                last_review = review_workspace()
 
-    approved = bool(
-        last_review and last_review.approved
-    )
+                set_agent_state(
+                    review=last_review.model_dump(),
+                    stage=(
+                        "Revisão aprovada"
+                        if last_review.approved
+                        else "Revisão encontrou problemas"
+                    ),
+                )
 
-    if approved:
-        status = "completed"
+                if last_review.approved:
+                    if not final_message:
+                        final_message = (
+                            "As alterações foram realizadas "
+                            "e aprovadas na revisão."
+                        )
 
-    elif limit_reached or total_turns >= MAX_AGENT_TURNS:
-        status = "limit_reached"
+                    status = "completed"
+                    break
 
-    elif execution_error:
+                if review_cycle >= MAX_REVIEW_CYCLES:
+                    status = "needs_attention"
+                    final_message = (
+                        "As alterações foram realizadas, mas "
+                        "a revisão encontrou problemas que "
+                        "não foram corrigidos dentro do limite."
+                    )
+                    break
+
+                set_agent_state(
+                    stage="Corrigindo problemas encontrados na revisão",
+                )
+
+                correction_prompt = f"""
+A revisão encontrou problemas nas alterações.
+
+TAREFA ORIGINAL:
+{task}
+
+PROBLEMAS IDENTIFICADOS:
+{last_review.issues}
+
+CORREÇÕES SOLICITADAS:
+{last_review.corrections}
+
+Corrija os problemas utilizando exclusivamente as ferramentas
+disponíveis.
+
+Inspecione os arquivos antes de modificá-los.
+Não execute comandos.
+Não ultrapasse o limite de operações.
+"""
+
+                contents.append(
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_text(
+                                text=correction_prompt
+                            )
+                        ],
+                    )
+                )
+
+                # Executa o ciclo de correção
+                if total_turns >= MAX_AGENT_TURNS:
+                    status = "limit_reached"
+                    final_message = (
+                        "Não há turnos disponíveis para "
+                        "continuar a correção."
+                    )
+                    break
+
+                total_turns += 1
+
+                set_agent_state(
+                    stage="Executando correções",
+                    turns=total_turns,
+                )
+
+                correction_response = (
+                    gemini_client.models.generate_content(
+                        model=GEMINI_MODEL,
+                        contents=contents,
+                        config=types.GenerateContentConfig(
+                            tools=AGENT_TOOLS,
+                            automatic_function_calling=(
+                                types.AutomaticFunctionCallingConfig(
+                                    disable=True
+                                )
+                            ),
+                            temperature=0.2,
+                        ),
+                    )
+                )
+
+                correction_candidates = getattr(
+                    correction_response,
+                    "candidates",
+                    None,
+                )
+
+                if not correction_candidates:
+                    raise RuntimeError(
+                        "O Gemini não retornou uma resposta "
+                        "válida durante a correção."
+                    )
+
+                correction_content = correction_candidates[0].content
+
+                if correction_content is None:
+                    raise RuntimeError(
+                        "Resposta de correção sem conteúdo."
+                    )
+
+                contents.append(correction_content)
+
+                correction_calls = extract_function_calls(
+                    correction_response
+                )
+
+                if not correction_calls:
+                    final_message = (
+                        extract_model_text(correction_response)
+                        or "O Gemini não retornou chamadas de ferramentas "
+                        "durante a correção."
+                    )
+                    status = "needs_attention"
+                    break
+
+                correction_parts = []
+
+                for call in correction_calls:
+                    if len(operations) >= MAX_AGENT_OPERATIONS:
+                        status = "limit_reached"
+                        final_message = (
+                            "Limite de operações atingido "
+                            "durante a correção."
+                        )
+                        break
+
+                    tool_name = getattr(call, "name", None)
+                    tool_args = getattr(call, "args", None)
+                    call_id = getattr(call, "id", None)
+
+                    if (
+                        not isinstance(tool_name, str)
+                        or tool_name not in AGENT_TOOL_MAP
+                        or not isinstance(tool_args, dict)
+                    ):
+                        tool_result = {
+                            "success": False,
+                            "error": "Chamada de ferramenta inválida.",
+                        }
+                    else:
+                        try:
+                            tool_result = execute_agent_tool(
+                                tool_name,
+                                tool_args,
+                            )
+                        except Exception as error:
+                            tool_result = {
+                                "success": False,
+                                "error": str(error),
+                            }
+
+                    operation_path = (
+                        tool_args.get("path", "")
+                        if isinstance(tool_args, dict)
+                        else ""
+                    )
+
+                    operations.append({
+                        "action": tool_name or "unknown",
+                        "path": operation_path,
+                        "success": tool_result.get("success", False),
+                        "error": tool_result.get("error"),
+                    })
+
+                    set_agent_state(
+                        operations=operations.copy(),
+                        operations_count=len(operations),
+                        current_operation={
+                            "action": tool_name or "unknown",
+                            "path": operation_path,
+                        },
+                    )
+
+                    correction_parts.append(
+                        types.Part.from_function_response(
+                            name=tool_name or "unknown",
+                            response=tool_result,
+                            id=call_id,
+                        )
+                    )
+
+                if status == "limit_reached":
+                    break
+
+                contents.append(
+                    types.Content(
+                        role="user",
+                        parts=correction_parts,
+                    )
+                )
+
+    except Exception as error:
         status = "error"
+        execution_error = str(error)
+        final_message = (
+            "Ocorreu um erro durante a execução do agente."
+        )
 
-    else:
-        status = "needs_attention"
+    finally:
+        if status == "error":
+            execution_error = execution_error or (
+                "Erro desconhecido durante a execução."
+            )
 
-    return {
-        "success": approved,
-        "status": status,
-        "task": task,
-        "message": final_message,
-        "turns": total_turns,
-        "operations_count": len(operations),
-        "operations": operations,
-        "review": (
-            last_review.model_dump()
-            if last_review
-            else None
-        ),
-        "review_history": review_history,
-        "error": execution_error,
-    }
+    return finish(status)
+
 
 
 # ============================================================
