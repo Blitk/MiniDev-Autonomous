@@ -1,0 +1,636 @@
+/* =========================================================
+   RESET
+========================================================= */
+
+:root {
+    color-scheme: dark;
+
+    --background: #0c0e12;
+    --surface: #13161c;
+    --surface-light: #191d25;
+    --border: #262b35;
+
+    --text: #e8eaf0;
+    --muted: #858c9b;
+
+    --accent: #8b7cf6;
+    --accent-hover: #a195ff;
+
+    --green: #53c99a;
+    --red: #ef7777;
+    --yellow: #e6b96a;
+
+    --radius: 12px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--text);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+button,
+textarea {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.hidden {
+    display: none !important;
+}
+
+
+/* =========================================================
+   LAYOUT
+========================================================= */
+
+.app {
+    width: min(100% - 40px, 1000px);
+    margin: 0 auto;
+}
+
+.topbar {
+    height: 82px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.brand-icon {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: white;
+    border-radius: 11px;
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.brand h1 {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+.brand span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.system-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.status-indicator {
+    width: 8px;
+    height: 8px;
+    background: var(--yellow);
+    border-radius: 50%;
+}
+
+.status-indicator.online {
+    background: var(--green);
+}
+
+.status-indicator.offline {
+    background: var(--red);
+}
+
+.main-content {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.eyebrow {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+}
+
+.section-heading h2 {
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.4px;
+}
+
+.model-label,
+.activity-status {
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+
+/* =========================================================
+   BUTTONS
+========================================================= */
+
+.button {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 12px;
+    font-weight: 650;
+    transition: 0.2s ease;
+}
+
+.button-primary {
+    background: var(--accent);
+    color: white;
+}
+
+.button-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.button-secondary {
+    background: var(--surface-light);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+.button-secondary:hover:not(:disabled) {
+    background: #222733;
+    border-color: #414959;
+}
+
+.button-small {
+    padding: 6px 10px;
+    font-size: 11px;
+}
+
+
+/* =========================================================
+   WORKSPACE
+========================================================= */
+
+.workspace-info {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 14px;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+}
+
+.workspace-icon {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    background: #25283a;
+    border-radius: 8px;
+    color: var(--accent);
+    font-size: 20px;
+}
+
+.workspace-details {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.workspace-details strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.workspace-details span {
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+
+/* =========================================================
+   AGENT
+========================================================= */
+
+#taskInput {
+    width: 100%;
+    min-height: 125px;
+    resize: vertical;
+    padding: 15px;
+    background: var(--surface-light);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    outline: none;
+    line-height: 1.6;
+    font-size: 13px;
+}
+
+#taskInput::placeholder {
+    color: #656c7b;
+}
+
+#taskInput:focus {
+    border-color: var(--accent);
+}
+
+.agent-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 13px;
+}
+
+#taskCounter {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+#runAgentBtn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 145px;
+    justify-content: center;
+}
+
+.helper-text {
+    margin-top: 13px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+
+/* =========================================================
+   ACTIVITY
+========================================================= */
+
+.empty-state {
+    min-height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 7px;
+    text-align: center;
+}
+
+.empty-icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    background: var(--surface-light);
+    color: var(--accent);
+    border-radius: 10px;
+    font-size: 20px;
+    margin-bottom: 5px;
+}
+
+.empty-state strong {
+    font-size: 13px;
+}
+
+.empty-state p {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.execution-summary {
+    padding: 12px;
+    margin-bottom: 16px;
+    background: var(--surface-light);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.operation-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.operation-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface-light);
+    border-radius: 8px;
+}
+
+.operation-icon {
+    color: var(--green);
+    font-size: 12px;
+    margin-top: 1px;
+}
+
+.operation-icon.failed {
+    color: var(--red);
+}
+
+.operation-details {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.operation-details strong {
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.operation-details span {
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.review-box,
+.result-box {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-light);
+}
+
+.review-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.review-heading strong,
+.result-box > strong {
+    font-size: 12px;
+}
+
+.review-heading span {
+    font-size: 11px;
+    color: var(--green);
+}
+
+#reviewSummary {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+#reviewIssues {
+    margin: 10px 0 0 18px;
+    color: var(--yellow);
+    font-size: 11px;
+}
+
+#reviewIssues:empty {
+    display: none;
+}
+
+#agentMessage {
+    margin-top: 12px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+
+/* =========================================================
+   EXPLORER
+========================================================= */
+
+.breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: var(--surface-light);
+    border-radius: 7px;
+    color: var(--muted);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.breadcrumb button {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 11px;
+}
+
+.file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text);
+    text-align: left;
+    width: 100%;
+}
+
+.file-item:hover {
+    background: var(--surface-light);
+    border-color: var(--border);
+}
+
+.file-item-icon {
+    color: var(--accent);
+    font-size: 14px;
+}
+
+.file-item-name {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+.file-item-type {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.compact {
+    min-height: 80px;
+}
+
+.file-preview {
+    margin-top: 16px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.preview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background: var(--surface-light);
+}
+
+.preview-header strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+#previewContent {
+    max-height: 450px;
+    overflow: auto;
+    padding: 15px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #c6cbd6;
+    font-size: 11px;
+    line-height: 1.7;
+    font-family: "Consolas", monospace;
+}
+
+
+/* =========================================================
+   FOOTER AND NOTIFICATIONS
+========================================================= */
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 25px 0;
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.toast {
+    position: fixed;
+    bottom: 25px;
+    left: 50%;
+    transform: translate(-50%, 20px);
+    padding: 11px 16px;
+    background: #242a35;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: 0.2s ease;
+    z-index: 10;
+    max-width: calc(100% - 30px);
+    text-align: center;
+}
+
+.toast.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 600px) {
+    .app {
+        width: min(100% - 24px, 1000px);
+    }
+
+    .topbar {
+        height: 72px;
+        margin-bottom: 20px;
+    }
+
+    .panel {
+        padding: 16px;
+    }
+
+    .section-heading {
+        align-items: flex-start;
+    }
+
+    .section-heading h2 {
+        font-size: 15px;
+    }
+
+    .workspace-panel .section-heading {
+        flex-direction: column;
+    }
+
+    .workspace-panel .button {
+        width: 100%;
+    }
+
+    .footer {
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .system-status {
+        font-size: 10px;
+    }
+}
