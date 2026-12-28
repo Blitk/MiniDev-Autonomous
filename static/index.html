@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta
+        name="description"
+        content="MiniDev Autonomous - Assistente autônomo de desenvolvimento local."
+    >
+
+    <title>MiniDev Autonomous</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/script.js" defer></script>
+</head>
+
+<body>
+    <div class="app">
+
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-icon">M</div>
+
+                <div>
+                    <h1>MiniDev</h1>
+                    <span>Autonomous Developer</span>
+                </div>
+            </div>
+
+            <div class="system-status">
+                <span class="status-indicator" id="statusIndicator"></span>
+                <span id="systemStatus">Conectando...</span>
+            </div>
+        </header>
+
+        <main class="main-content">
+
+            <section class="workspace-panel panel">
+                <div class="section-heading">
+                    <div>
+                        <span class="eyebrow">AMBIENTE DE TRABALHO</span>
+                        <h2>Workspace</h2>
+                    </div>
+
+                    <button class="button button-secondary" id="selectWorkspaceBtn">
+                        Selecionar pasta
+                    </button>
+                </div>
+
+                <div class="workspace-info">
+                    <span class="workspace-icon">⌂</span>
+
+                    <div class="workspace-details">
+                        <strong id="workspaceName">Nenhum workspace selecionado</strong>
+                        <span id="workspacePath">Escolha uma pasta para começar.</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="agent-panel panel">
+                <div class="section-heading">
+                    <div>
+                        <span class="eyebrow">DESENVOLVIMENTO AUTÔNOMO</span>
+                        <h2>O que vamos construir?</h2>
+                    </div>
+
+                    <span class="model-label">Gemini</span>
+                </div>
+
+                <textarea
+                    id="taskInput"
+                    placeholder="Exemplo: Analise o projeto e crie um README.md completo, explicando sua estrutura e funcionalidades..."
+                    maxlength="5000"
+                ></textarea>
+
+                <div class="agent-controls">
+                    <span id="taskCounter">0 / 5000</span>
+
+                    <button
+                        class="button button-primary"
+                        id="runAgentBtn"
+                        disabled
+                    >
+                        <span id="runButtonText">Executar tarefa</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+                </div>
+
+                <p class="helper-text">
+                    O MiniDev poderá criar, editar, renomear e excluir arquivos
+                    dentro do workspace selecionado.
+                </p>
+            </section>
+
+            <section class="activity-panel panel" id="activityPanel">
+                <div class="section-heading">
+                    <div>
+                        <span class="eyebrow">EXECUÇÃO</span>
+                        <h2>Atividade do agente</h2>
+                    </div>
+
+                    <span class="activity-status" id="activityStatus">
+                        Aguardando tarefa
+                    </span>
+                </div>
+
+                <div class="empty-state" id="emptyActivity">
+                    <div class="empty-icon">⌘</div>
+                    <strong>Nenhuma atividade ainda</strong>
+                    <p>Envie uma tarefa para iniciar o MiniDev.</p>
+                </div>
+
+                <div class="activity-content hidden" id="activityContent">
+                    <div class="execution-summary" id="executionSummary"></div>
+
+                    <div class="operation-list" id="operationList"></div>
+
+                    <div class="review-box hidden" id="reviewBox">
+                        <div class="review-heading">
+                            <strong>Revisão independente</strong>
+                            <span id="reviewStatus"></span>
+                        </div>
+
+                        <p id="reviewSummary"></p>
+
+                        <ul id="reviewIssues"></ul>
+                    </div>
+
+                    <div class="result-box hidden" id="resultBox">
+                        <strong>Resposta do agente</strong>
+                        <pre id="agentMessage"></pre>
+                    </div>
+                </div>
+            </section>
+
+            <section class="explorer-panel panel">
+                <div class="section-heading">
+                    <div>
+                        <span class="eyebrow">ARQUIVOS LOCAIS</span>
+                        <h2>Explorador</h2>
+                    </div>
+
+                    <button
+                        class="button button-small button-secondary"
+                        id="refreshFilesBtn"
+                        disabled
+                    >
+                        Atualizar
+                    </button>
+                </div>
+
+                <div class="breadcrumb" id="breadcrumb">
+                    <span>workspace</span>
+                </div>
+
+                <div class="file-list" id="fileList">
+                    <div class="empty-state compact">
+                        <p>Selecione um workspace para visualizar os arquivos.</p>
+                    </div>
+                </div>
+
+                <div class="file-preview hidden" id="filePreview">
+                    <div class="preview-header">
+                        <strong id="previewFilename"></strong>
+
+                        <button
+                            class="button button-small button-secondary"
+                            id="closePreviewBtn"
+                        >
+                            Fechar
+                        </button>
+                    </div>
+
+                    <pre id="previewContent"></pre>
+                </div>
+            </section>
+
+        </main>
+
+        <footer class="footer">
+            <span>MiniDev Autonomous</span>
+            <span>Execução local · Workspace isolado por caminho</span>
+        </footer>
+
+        <div class="toast" id="toast"></div>
+
+    </div>
+</body>
+</html>
