@@ -501,9 +501,16 @@ async function runAgent() {
     resetActivity();
     setAgentRunning(true);
 
-    elements.activityStatus.textContent = "Executando";
+    elements.activityStatus.textContent = "Iniciando";
     elements.executionSummary.textContent =
-        "O agente está analisando o workspace e trabalhando na tarefa.";
+        "Preparando o agente...";
+
+    await loadAgentProgress();
+
+    const progressInterval = setInterval(
+        loadAgentProgress,
+        1000
+    );
 
     try {
         const data = await post("/api/agent/run", {
@@ -525,6 +532,8 @@ async function runAgent() {
         showToast(error.message);
 
     } finally {
+        clearInterval(progressInterval);
+
         setAgentRunning(false);
 
         await loadFiles();
