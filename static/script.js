@@ -455,6 +455,35 @@ function resetActivity() {
     elements.reviewIssues.replaceChildren();
 }
 
+async function loadAgentProgress() {
+    try {
+        const data = await apiRequest("/api/agent/progress");
+
+        if (!data.running) {
+            return;
+        }
+
+        elements.emptyActivity.classList.add("hidden");
+        elements.activityContent.classList.remove("hidden");
+
+        elements.activityStatus.textContent = "Em execução";
+
+        elements.executionSummary.textContent = [
+            data.stage || "Trabalhando",
+            `Turnos: ${data.turns ?? 0}`,
+            `Operações: ${data.operations_count ?? 0}`,
+        ].join(" · ");
+
+        renderOperations(data.operations || []);
+
+        if (data.review) {
+            renderReview(data.review);
+        }
+
+    } catch (error) {
+        console.error("Falha ao consultar progresso:", error);
+    }
+}
 
 async function runAgent() {
     const task = elements.taskInput.value.trim();
