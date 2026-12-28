@@ -48,6 +48,47 @@ workspace_path: Path | None = None
 # Apenas uma tarefa ou seleção de workspace por vez.
 AGENT_LOCK = threading.Lock()
 
+# ============================================================
+# AGENT PROGRESS
+# ============================================================
+
+STATE_LOCK = threading.Lock()
+
+AGENT_STATE = {
+    "running": False,
+    "status": "idle",
+    "stage": "Aguardando tarefa",
+    "task": None,
+    "turns": 0,
+    "operations_count": 0,
+    "operations": [],
+    "current_operation": None,
+    "review": None,
+    "message": "",
+    "error": None,
+}
+
+
+def set_agent_state(**updates) -> None:
+    with STATE_LOCK:
+        AGENT_STATE.update(updates)
+
+
+def get_agent_state() -> dict:
+    with STATE_LOCK:
+        return {
+            **AGENT_STATE,
+            "operations": [
+                operation.copy()
+                for operation in AGENT_STATE["operations"]
+            ],
+            "review": (
+                AGENT_STATE["review"].copy()
+                if AGENT_STATE["review"]
+                else None
+            ),
+        }
+
 app = FastAPI(
     title="MiniDev Autonomous",
     version="1.0.0",
@@ -1276,6 +1317,9 @@ def api_delete_directory(data: PathRequest):
 def api_create_directory(data: PathRequest):
     return create_directory(data.path)
 
+@app.get("/api/agent/progress")
+def api_agent_progress():
+    return get_agent_state()
 
 @app.post("/api/files/rename")
 def api_rename_file(data: RenameRequest):
